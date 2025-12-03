@@ -1,0 +1,458 @@
+# Habit Tracker - Full React + Tailwind + Firebase (Single-repo)
+
+This repository contains a minimal but fully functional Habit Tracker web app built with:
+- React (Vite)
+- Tailwind CSS
+- Firebase Authentication (Email/Google)
+- Firestore (Realtime DB)
+
+It is a frontend-only app (no Node backend) which makes it easy to run and deploy for free (Vercel / Firebase Hosting / Netlify).
+
+---
+
+## Project structure (files included below)
+
+```
+habit-tracker/
+├─ package.json
+├─ index.html
+├─ vite.config.js
+├─ tailwind.config.cjs
+├─ postcss.config.cjs
+├─ src/
+│  ├─ main.jsx
+│  ├─ App.jsx
+│  ├─ firebase.js
+│  ├─ styles.css
+│  ├─ components/
+│  │  ├─ Auth.jsx
+│  │  ├─ Dashboard.jsx
+│  │  ├─ HabitForm.jsx
+│  │  └─ HabitList.jsx
+└─ README.md
+```
+
+---
+
+### package.json
+
+```json
+{
+  "name": "habit-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "firebase": "^10.0.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-icons": "^4.8.0"
+  },
+  "devDependencies": {
+    "autoprefixer": "^10.4.0",
+    "postcss": "^8.4.0",
+    "tailwindcss": "^3.0.0",
+    "vite": "^4.0.0"
+  }
+}
+```
+
+---
+
+### index.html
+
+```html
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Habit Tracker</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
+```
+
+---
+
+### tailwind.config.cjs
+
+```js
+module.exports = {
+  content: ['./index.html', './src/**/*.{js,jsx}'],
+  theme: {
+    extend: {}
+  },
+  plugins: []
+}
+```
+
+### postcss.config.cjs
+
+```js
+module.exports = {
+  plugins: {
+    tailwindcss: {},
+    autoprefixer: {}
+  }
+}
+```
+
+---
+
+### src/styles.css
+
+```css
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body, #root {
+  height: 100%;
+}
+
+body {
+  @apply bg-gray-50 dark:bg-gray-900 text-gray-800 dark:text-gray-100;
+}
+```
+
+---
+
+### src/firebase.js
+
+```js
+// IMPORTANT: Replace config with your Firebase project config.
+import { initializeApp } from 'firebase/app'
+import { getAuth, GoogleAuthProvider } from 'firebase/auth'
+import { getFirestore } from 'firebase/firestore'
+
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID
+}
+
+const app = initializeApp(firebaseConfig)
+export const auth = getAuth(app)
+export const provider = new GoogleAuthProvider()
+export const db = getFirestore(app)
+```
+
+---
+
+### src/main.jsx
+
+```jsx
+import React from 'react'
+import { createRoot } from 'react-dom/client'
+import App from './App'
+import './styles.css'
+
+createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+)
+```
+
+---
+
+### src/App.jsx
+
+```jsx
+import React, { useEffect, useState } from 'react'
+import Auth from './components/Auth'
+import Dashboard from './components/Dashboard'
+import { auth } from './firebase'
+import { onAuthStateChanged } from 'firebase/auth'
+
+export default function App() {
+  const [user, setUser] = useState(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setUser(u)
+      setLoading(false)
+    })
+    return () => unsub()
+  }, [])
+
+  if (loading) return <div className="p-6">Loading...</div>
+
+  return (
+    <div className="min-h-screen p-6">
+      <div className="max-w-3xl mx-auto">
+        <header className="flex justify-between items-center mb-6">
+          <h1 className="text-2xl font-bold">Habit Tracker</h1>
+          {user && <div className="text-sm">Hello, {user.displayName || user.email}</div>}
+        </header>
+
+        {!user ? <Auth /> : <Dashboard user={user} />}
+      </div>
+    </div>
+  )
+}
+```
+
+---
+
+### src/components/Auth.jsx
+
+```jsx
+import React, { useState } from 'react'
+import { auth, provider } from '../firebase'
+import { signInWithPopup, createUserWithEmailAndPassword, signInWithEmailAndPassword } from 'firebase/auth'
+
+export default function Auth() {
+  const [email, setEmail] = useState('')
+  const [pass, setPass] = useState('')
+  const [isRegister, setIsRegister] = useState(false)
+  const [error, setError] = useState('')
+
+  const googleSignIn = async () => {
+    try {
+      await signInWithPopup(auth, provider)
+    } catch (e) {
+      setError(e.message)
+    }
+  }
+
+  const submit = async (e) => {
+    e.preventDefault()
+    try {
+      setError('')
+      if (isRegister) {
+        await createUserWithEmailAndPassword(auth, email, pass)
+      } else {
+        await signInWithEmailAndPassword(auth, email, pass)
+      }
+    } catch (e) {
+      setError(e.message)
+    }
+  }
+
+  return (
+    <div className="p-6 bg-white rounded shadow">
+      <h2 className="text-xl mb-4">Sign in</h2>
+      <button onClick={googleSignIn} className="mb-4 px-4 py-2 border rounded">Sign in with Google</button>
+
+      <form onSubmit={submit} className="space-y-3">
+        <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" className="w-full p-2 border rounded" />
+        <input value={pass} onChange={(e) => setPass(e.target.value)} placeholder="Password" type="password" className="w-full p-2 border rounded" />
+        {error && <div className="text-red-500 text-sm">{error}</div>}
+        <div className="flex items-center justify-between">
+          <button type="submit" className="px-4 py-2 bg-blue-600 text-white rounded">{isRegister ? 'Register' : 'Login'}</button>
+          <button type="button" onClick={() => setIsRegister((s) => !s)} className="text-sm">{isRegister ? 'Have account? Login' : "Don't have account? Register"}</button>
+        </div>
+      </form>
+    </div>
+  )
+}
+```
+
+---
+
+### src/components/Dashboard.jsx
+
+```jsx
+import React from 'react'
+import HabitForm from './HabitForm'
+import HabitList from './HabitList'
+import { signOut } from 'firebase/auth'
+import { auth } from '../firebase'
+
+export default function Dashboard({ user }) {
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-between items-center">
+        <h2 className="text-lg font-semibold">Dashboard</h2>
+        <div className="space-x-2">
+          <button onClick={() => signOut(auth)} className="px-3 py-1 border rounded">Sign out</button>
+        </div>
+      </div>
+
+      <HabitForm uid={user.uid} />
+
+      <HabitList uid={user.uid} />
+    </div>
+  )
+}
+```
+
+---
+
+### src/components/HabitForm.jsx
+
+```jsx
+import React, { useState } from 'react'
+import { collection, addDoc, serverTimestamp } from 'firebase/firestore'
+import { db } from '../firebase'
+
+export default function HabitForm({ uid }) {
+  const [title, setTitle] = useState('')
+  const [category, setCategory] = useState('General')
+
+  const submit = async (e) => {
+    e.preventDefault()
+    if (!title) return
+    await addDoc(collection(db, 'users', uid, 'habits'), {
+      title,
+      category,
+      createdAt: serverTimestamp(),
+      streak: 0,
+      lastCheckin: null
+    })
+    setTitle('')
+    setCategory('General')
+  }
+
+  return (
+    <form onSubmit={submit} className="p-4 bg-white rounded shadow">
+      <div className="flex gap-2">
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Habit title (e.g. Read 30 mins)" className="flex-1 p-2 border rounded" />
+        <select value={category} onChange={(e) => setCategory(e.target.value)} className="p-2 border rounded">
+          <option>General</option>
+          <option>Health</option>
+          <option>Study</option>
+          <option>Money</option>
+          <option>Skills</option>
+        </select>
+        <button className="px-4 py-2 bg-green-600 text-white rounded">Add</button>
+      </div>
+    </form>
+  )
+}
+```
+
+---
+
+### src/components/HabitList.jsx
+
+```jsx
+import React, { useEffect, useState } from 'react'
+import { collection, query, orderBy, onSnapshot, deleteDoc, doc, updateDoc } from 'firebase/firestore'
+import { db } from '../firebase'
+
+function todayKey(d = new Date()) {
+  return d.toISOString().slice(0, 10)
+}
+
+export default function HabitList({ uid }) {
+  const [habits, setHabits] = useState([])
+
+  useEffect(() => {
+    const q = query(collection(db, 'users', uid, 'habits'), orderBy('createdAt', 'desc'))
+    return onSnapshot(q, (snap) => {
+      setHabits(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
+    })
+  }, [uid])
+
+  const remove = async (id) => {
+    await deleteDoc(doc(db, 'users', uid, 'habits', id))
+  }
+
+  const checkin = async (habit) => {
+    const nowKey = todayKey()
+    const last = habit.lastCheckin ? habit.lastCheckin.toDate().toISOString().slice(0, 10) : null
+    let newStreak = 1
+    if (last === nowKey) return // already checked today
+    if (last) {
+      const yesterday = new Date()
+      yesterday.setDate(yesterday.getDate() - 1)
+      const yKey = todayKey(yesterday)
+      if (last === yKey) newStreak = (habit.streak || 0) + 1
+    }
+    await updateDoc(doc(db, 'users', uid, 'habits', habit.id), {
+      streak: newStreak,
+      lastCheckin: new Date()
+    })
+  }
+
+  return (
+    <div className="space-y-3">
+      {habits.length === 0 && <div className="p-4 bg-white rounded shadow">No habits yet.</div>}
+      {habits.map((h) => (
+        <div key={h.id} className="p-4 bg-white rounded shadow flex justify-between items-center">
+          <div>
+            <div className="font-semibold">{h.title}</div>
+            <div className="text-sm text-gray-500">{h.category} • Streak: {h.streak || 0}</div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button onClick={() => checkin(h)} className="px-3 py-1 border rounded">Check-in</button>
+            <button onClick={() => remove(h.id)} className="px-3 py-1 border rounded">Delete</button>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+```
+
+---
+
+## README (Usage & Deploy Instructions)
+
+```md
+# Habit Tracker - Quick Start
+
+## Requirements
+- Node.js (16+)
+- Firebase account (free)
+
+## Setup
+1. Clone into a folder and `cd` into it.
+2. Run `npm install`.
+3. Create a Firebase project at console.firebase.google.com.
+   - Enable **Authentication** > Email/Password and Google sign-in.
+   - Create a **Firestore** database (start in test mode for dev).
+4. In Firebase project settings, copy the config (apiKey, authDomain, projectId, etc.).
+5. Create a `.env` file at project root with:
+
+```
+VITE_FIREBASE_API_KEY=your_api_key
+VITE_FIREBASE_AUTH_DOMAIN=your_auth_domain
+VITE_FIREBASE_PROJECT_ID=your_project_id
+VITE_FIREBASE_STORAGE_BUCKET=your_storage_bucket
+VITE_FIREBASE_MESSAGING_SENDER_ID=your_msg_sender_id
+VITE_FIREBASE_APP_ID=your_app_id
+```
+
+6. Run `npm run dev`.
+7. Open `http://localhost:5173` (Vite default) in your browser.
+
+## Deploy (free)
+- Vercel: connect repo and deploy (Vercel auto-detects Vite). Add same env variables in Vercel project settings.
+- Firebase Hosting: `npm run build` then follow `firebase init hosting` and `firebase deploy` (requires Firebase CLI).
+
+## Notes
+- Rules: If you used Firestore test mode, restrict rules for production.
+- You can add more features: charts (Chart.js), reminders (Push API), export CSV, achievements.
+```
+
+---
+
+## What I delivered
+- Minimal full React app (Vite + Tailwind)
+- Firebase auth + Firestore integration
+- Add habit, list habits, check-in toggles, streak counting
+- Clear instructions to run locally and deploy free
+
+---
+
+If you want, I can now:
+1. Add Chart.js weekly/monthly progress graphs.
+2. Add browser notification reminders.
+3. Convert to a multi-file backend (Node + Express + MongoDB) if you prefer.
+
+Tell me which extra feature you'd like next and I will update the code.
